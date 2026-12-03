@@ -38,6 +38,17 @@ function intentKey(cardId: string, variant: Variant, parallelTierId: string): In
   return `${cardId}:${variant}:${parallelTierId}`;
 }
 
+// Tryck visas alltid i samma ordning, oavsett i vilken ordning de skapades
+// i databasen: Vanligt, Holo, Reverse Holo.
+const VARIANT_ORDER: string[] = ["normal", "holo", "reverse_holo"];
+function sortVariants<T extends { variant: string }>(list: T[]): T[] {
+  const rank = (v: string) => {
+    const i = VARIANT_ORDER.indexOf(v);
+    return i === -1 ? VARIANT_ORDER.length : i;
+  };
+  return [...list].sort((x, y) => rank(x.variant) - rank(y.variant));
+}
+
 interface Intent {
   sellable: boolean;
   tradeable: boolean;
@@ -518,7 +529,7 @@ export default function PortfolioChecklist({
                 </div>
               )}
               <div className="mt-2 flex flex-wrap gap-2">
-                {card.card_variants.map((v) => {
+                {sortVariants(card.card_variants).map((v) => {
                   const pk = `${card.id}:${v.variant}`;
                   const parallelTierId = selectedParallel.get(pk) ?? "";
                   const hasIt = entries.has(key(card.id, v.variant, parallelTierId, "have"));
