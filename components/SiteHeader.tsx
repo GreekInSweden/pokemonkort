@@ -287,6 +287,7 @@ export default function SiteHeader() {
               { href: "/konto/portfolj", label: "Min portfölj", show: !!member },
               { href: "/master-sets", label: "Master Sets", show: true },
               { href: "/konto/pokedex", label: "Pokédex", show: !!member },
+              { href: "/pokedex", label: "Pokédex Full Art", show: true },
               { href: "/mest-eftertraktade", label: "Mest eftertraktade", show: true },
               {
                 href: "/konto/matchningar",
@@ -374,6 +375,7 @@ function ExploreMenu({ member }: { member: boolean }) {
   const items = [
     { href: "/hitta-kort", label: "Hitta kort", show: true },
     { href: "/konto/pokedex", label: "Pokédex", show: member },
+    { href: "/pokedex", label: "Pokédex Full Art", show: true },
     { href: "/master-sets", label: "Master Sets", show: true },
     { href: "/mest-eftertraktade", label: "Mest eftertraktade", show: true },
     { href: "/sa-funkar-det", label: "Så funkar det", show: true },
