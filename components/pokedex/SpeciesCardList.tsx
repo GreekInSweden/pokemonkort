@@ -1,0 +1,114 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { PokedexCard, PokedexPick } from "@/lib/pokedex";
+import { categoryGroup, GROUP_ORDER, type CategoryGroup } from "@/lib/pokedexCategories";
+import { callApi } from "./api";
+import OwnerControls from "./OwnerControls";
+
+export default function SpeciesCardList({
+  dexNo,
+  cards,
+  pick,
+  isOwner,
+}: {
+  dexNo: number;
+  cards: PokedexCard[];
+  pick: PokedexPick | null;
+  isOwner: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const grouped = useMemo(() => {
+    const g = new Map<CategoryGroup, PokedexCard[]>();
+    for (const c of cards) {
+      const k = categoryGroup(c.category);
+      g.set(k, [...(g.get(k) ?? []), c]);
+    }
+    return g;
+  }, [cards]);
+
+  const pickedCard = cards.find((c) => c.id === pick?.cardId) ?? null;
+  const firstWithCards = GROUP_ORDER.find((k) => (grouped.get(k)?.length ?? 0) > 0) ?? "IR";
+  const [tab, setTab] = useState<CategoryGroup>(pickedCard ? categoryGroup(pickedCard.category) : firstWithCards);
+  const list = grouped.get(tab) ?? [];
+
+  async function choose(cardId: string, confirm = false) {
+    setBusy(true);
+    setError(null);
+    const r = await callApi("pick", "POST", { dexNo, cardId, confirm });
+    if (!r.ok && r.needsConfirm && window.confirm(r.error ?? "Byta kort?")) {
+      await choose(cardId, true);
+      return;
+    }
+    setBusy(false);
+    if (!r.ok && !r.needsConfirm) setError(r.error ?? "Något gick fel.");
+    else router.refresh();
+  }
+
+  return (
+    <div>
+      {pickedCard && (
+        <section className="border border-gold rounded-sm bg-panel p-4 mb-5">
+          <div className="text-xs text-gold font-mono mb-1">{pick?.owned ? "ÄGER" : "VALT KORT"}</div>
+          <div className="font-display text-paper">{pickedCard.cardName}</div>
+          <div className="text-sm text-mute">{pickedCard.setName} · {pickedCard.cardNumber} · {pickedCard.category}</div>
+          {pick?.note && <p className="text-sm text-paper mt-2">”{pick.note}”</p>}
+          {pick?.ownedImageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={pick.ownedImageUrl} alt={pickedCard.cardName} className="mt-3 max-h-80 rounded-sm border border-line" />
+          )}
+          {isOwner && <OwnerControls dexNo={dexNo} pick={pick} />}
+        </section>
+      )}
+
+      <div className="flex flex-wrap gap-2 mb-3">
+        {GROUP_ORDER.map((k) => (
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            className={`focus-ring px-3 py-1 rounded-sm text-sm border ${
+              tab === k ? "border-gold text-gold bg-panelLight" : "border-line text-mute hover:text-paper"
+            }`}
+          >
+            {k} ({grouped.get(k)?.length ?? 0})
+          </button>
+        ))}
+      </div>
+
+      {cards.length === 0 && <p className="text-mute text-sm py-4">Inga kort ännu för den här arten.</p>}
+      {cards.length > 0 && list.length === 0 && <p className="text-mute text-sm py-4">Inga kort i den här gruppen.</p>}
+
+      <div className="space-y-2">
+        {list.map((c) => {
+          const isPicked = c.id === pick?.cardId;
+          return (
+            <div key={c.id} className={`border ${isPicked ? "border-gold" : "border-line"} rounded-sm bg-panel p-3 flex items-center gap-3`}>
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-sm text-paper truncate">{c.cardName}</div>
+                <div className="text-xs text-mute">
+                  {c.setName} · {c.cardNumber} · {c.category}{c.year ? ` · ${c.year}` : ""}
+                </div>
+              </div>
+              <div className="font-mono text-sm text-gold shrink-0">{c.priceSek ? `ca ${c.priceSek} kr` : "–"}</div>
+              {isOwner && (
+                <button
+                  disabled={busy || isPicked}
+                  onClick={() => choose(c.id)}
+                  className="focus-ring text-sm px-3 py-1 rounded-sm border border-line text-paper hover:border-gold disabled:opacity-50"
+                >
+                  {isPicked ? "Valt" : pick ? "Byt till" : "Välj"}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {error && <p className="text-sm text-red-400 mt-3">{error}</p>}
+      {isOwner && <OwnerControls dexNo={dexNo} pick={null} addCardOnly />}
+    </div>
+  );
+}
