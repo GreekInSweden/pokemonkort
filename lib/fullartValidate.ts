@@ -6,7 +6,7 @@ export const DEX_MAX = 1025;
 // Samma kategorinamn som i arket, så att egna kort hamnar i rätt flik.
 export const CATEGORIES = [
   "IR", "SIR", "IR-promo", "SIR-promo", "Illustrerad promo", "Full Art", "UR / Full Art",
-  "Full Art-promo", "Shiny Full Art", "Rainbow", "Alternate Art", "Gold", "Gold / Secret",
+  "Full Art-promo", "Shiny Full Art", "Rainbow", "Alternate Art", "GX", "Gold", "Gold / Secret",
   "Trainer Gallery", "Galarian Gallery", "Character Rare", "Mega Hyper Rare", "Mega Attack Rare",
   "Black White Rare", "RGB Rare", "Futuristic Rare", "Illustrerad Secret Rare",
 ];
