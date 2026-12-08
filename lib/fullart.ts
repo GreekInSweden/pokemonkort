@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { fullartDb as supabaseAdmin } from "@/lib/fullartDb";
 import { escapeLike } from "@/lib/fullartValidate";
 
 export interface PokedexProfile {
