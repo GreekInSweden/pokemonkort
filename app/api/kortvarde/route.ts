@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SKANNA_ENABLED } from "@/lib/skannaFlag";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
@@ -77,6 +78,7 @@ async function fetchPrice(tcg: string, rate: number): Promise<Price> {
 }
 
 export async function GET(req: Request) {
+  if (!SKANNA_ENABLED) return NextResponse.json({ error: "disabled" }, { status: 404 });
   const ip = getClientIp(req);
   if (!(await checkRateLimit(`kortvarde:${ip}`, 30, 60))) {
     return NextResponse.json({ error: "För många förfrågningar, vänta en minut." }, { status: 429 });
