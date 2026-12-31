@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Variant, Rarity, ParallelTier } from "@/lib/types";
@@ -105,11 +106,22 @@ export default async function PortfolioPage({
     // member isn't a Supabase Auth user — so this has to go through the
     // service-role client, same as the /api/member/* routes, not the
     // anon-cookie client used for the public sets/cards above.
-    const { data: entriesData } = await supabaseAdmin
-      .from("member_cards")
-      .select("card_id, variant, status, quantity, keep_quantity, sellable, tradeable, parallel_tier_id")
-      .eq("member_id", member.id);
-    ownEntries = (entriesData as any[]) ?? [];
+    //
+    // Bara det valda setets rader hämtas, sida för sida: databasen ger högst
+    // 1000 rader per fråga, och en medlem kan ha flera tusen kort totalt.
+    // Utan det här kunde ett helt set se tomt ut fast korten finns sparade.
+    const { data: entriesData } = await fetchAllRows<any>((from, to) =>
+      supabaseAdmin
+        .from("member_cards")
+        .select(
+          "id, card_id, variant, status, quantity, keep_quantity, sellable, tradeable, parallel_tier_id, cards!inner(set_id)"
+        )
+        .eq("member_id", member.id)
+        .eq("cards.set_id", selectedSet.id)
+        .order("id")
+        .range(from, to)
+    );
+    ownEntries = entriesData;
   }
 
   return (

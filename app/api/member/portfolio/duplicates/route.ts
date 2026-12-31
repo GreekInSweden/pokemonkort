@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getCurrentMember } from "@/lib/currentMember";
 import { hasDuplicates } from "@/lib/duplicates";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +22,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Ogiltig förfrågan." }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("member_cards")
-    .select("id, quantity, keep_quantity")
-    .eq("member_id", member.id)
-    .eq("status", "have")
-    .limit(5000);
+  // Sida för sida -- databasen ger högst 1000 rader per fråga, och annars
+  // skulle bara de första 1000 korten kontrolleras för dubbletter.
+  const { data, error } = await fetchAllRows<any>((from, to) =>
+    supabaseAdmin
+      .from("member_cards")
+      .select("id, quantity, keep_quantity")
+      .eq("member_id", member.id)
+      .eq("status", "have")
+      .order("id")
+      .range(from, to)
+  );
   if (error) {
     return NextResponse.json({ error: "Kunde inte läsa din portfölj." }, { status: 500 });
   }

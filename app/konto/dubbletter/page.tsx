@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { duplicateCount, hasDuplicates } from "@/lib/duplicates";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import DuplicateManager, { DuplicateRow } from "@/components/DuplicateManager";
 
 export const dynamic = "force-dynamic";
@@ -15,16 +16,20 @@ export default async function DuplicatesPage() {
 
   // member_cards läses bara med service-role (medlemmar är inte Supabase
   // Auth-användare) -- samma mönster som /konto/portfolj.
-  const { data } = await supabaseAdmin
-    .from("member_cards")
-    .select(
-      "id, variant, quantity, keep_quantity, sellable, tradeable, cards(number, name, image_url, sets(name)), parallel_tiers(name)"
-    )
-    .eq("member_id", member.id)
-    .eq("status", "have")
-    .limit(5000);
+  // Sida för sida -- databasen ger högst 1000 rader per fråga.
+  const { data } = await fetchAllRows<any>((from, to) =>
+    supabaseAdmin
+      .from("member_cards")
+      .select(
+        "id, variant, quantity, keep_quantity, sellable, tradeable, cards(number, name, image_url, sets(name)), parallel_tiers(name)"
+      )
+      .eq("member_id", member.id)
+      .eq("status", "have")
+      .order("id")
+      .range(from, to)
+  );
 
-  const rows: DuplicateRow[] = ((data as any[]) ?? [])
+  const rows: DuplicateRow[] = data
     .filter((r) => hasDuplicates(r) && r.cards)
     .map((r) => ({
       id: r.id,
