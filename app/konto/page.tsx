@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
 import MemberProfileForm from "@/components/MemberProfileForm";
 import MemberHistory from "@/components/MemberHistory";
-import EmailVerifyBanner from "@/components/EmailVerifyBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +35,12 @@ export default async function KontoPage() {
           Min portfölj
         </Link>
         <Link
+          href="/konto/dubbletter"
+          className="focus-ring text-sm rounded-sm border border-line px-4 py-2 text-paper hover:border-gold"
+        >
+          Mina dubbletter
+        </Link>
+        <Link
           href="/konto/matchningar"
           className="focus-ring text-sm rounded-sm border border-line px-4 py-2 text-paper hover:border-gold"
         >
@@ -55,7 +60,6 @@ export default async function KontoPage() {
         </Link>
       </div>
 
-      <EmailVerifyBanner />
       <MemberProfileForm member={member} />
       <MemberHistory />
     </div>

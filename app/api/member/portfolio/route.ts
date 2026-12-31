@@ -3,8 +3,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getCurrentMember } from "@/lib/currentMember";
 import { Variant } from "@/lib/types";
 import { getMembershipState, canUseSet } from "@/lib/membership";
-import { notifyWanters } from "@/lib/matchNotify";
-import { evaluateMasterSets } from "@/lib/masterSets";
+import { resolveCounts } from "@/lib/duplicates";
 
 export const dynamic = "force-dynamic";
 
@@ -20,17 +19,12 @@ export async function GET(req: NextRequest) {
 
   const setId = req.nextUrl.searchParams.get("setId");
 
-  let query = supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("member_cards")
     .select(
-      setId
-        ? "card_id, variant, status, quantity, sellable, tradeable, parallel_tier_id, cards!inner(id, number, name, set_id)"
-        : "card_id, variant, status, quantity, sellable, tradeable, parallel_tier_id, cards(id, number, name, set_id)"
+      "card_id, variant, status, quantity, keep_quantity, sellable, tradeable, parallel_tier_id, cards(id, number, name, set_id)"
     )
     .eq("member_id", member.id);
-  // Filtrera i databasen (Supabase levererar annars högst 1000 rader).
-  if (setId) query = query.eq("cards.set_id", setId);
-  const { data, error } = await query.limit(20000);
   if (error) {
     return NextResponse.json({ error: "Kunde inte hämta din portfölj." }, { status: 500 });
   }
@@ -49,11 +43,13 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { cardId, variant, status, quantity, sellable, tradeable, parallelTierId } = body as {
+  const { cardId, variant, status, quantity, keepQuantity, sellable, tradeable, parallelTierId } = body as {
     cardId: string;
     variant: Variant;
     status: "have" | "want";
     quantity?: number;
+    // Hur många exemplar man behåller; resten är dubbletter.
+    keepQuantity?: number;
     sellable?: boolean;
     tradeable?: boolean;
     // Optional — vilken Topps-parallel (t.ex. "Gold Rainbow Foil /50")
@@ -122,87 +118,49 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Leta alltid upp en ev. befintlig rad för hand. Fält som klienten inte
+  // skickar (antal, behåller, Sälja/Byta) behålls som de är -- ett klick på
+  // Sälja/Byta får aldrig nollställa antalet. Postgres ser NULL som skilt
+  // från NULL i en unik nyckel, så upsert räcker inte när parallel saknas.
+  let existingQuery = supabaseAdmin
+    .from("member_cards")
+    .select("id, quantity, keep_quantity, sellable, tradeable")
+    .eq("member_id", member.id)
+    .eq("card_id", cardId)
+    .eq("variant", variant)
+    .eq("status", status);
+  existingQuery = normalizedParallelTierId
+    ? existingQuery.eq("parallel_tier_id", normalizedParallelTierId)
+    : existingQuery.is("parallel_tier_id", null);
+  const { data: existing } = await existingQuery.maybeSingle();
+
+  const counts = resolveCounts(
+    { quantity, keepQuantity },
+    existing ? { quantity: existing.quantity ?? 1, keep_quantity: existing.keep_quantity ?? 1 } : null
+  );
+
   const row = {
     member_id: member.id,
     card_id: cardId,
     variant,
     status,
-    quantity: quantity && quantity > 0 ? quantity : 1,
+    quantity: counts.quantity,
+    keep_quantity: status === "have" ? counts.keepQuantity : 0,
     // Only meaningful for "have" rows — whether the member is actually
     // open to selling/trading this specific card, not just tracking it.
-    sellable: status === "have" ? !!sellable : false,
-    tradeable: status === "have" ? !!tradeable : false,
+    // Saknas fältet i anropet behålls det sparade värdet.
+    sellable: status === "have" ? (sellable ?? existing?.sellable ?? false) : false,
+    tradeable: status === "have" ? (tradeable ?? existing?.tradeable ?? false) : false,
     parallel_tier_id: normalizedParallelTierId,
   };
 
-  // Var kortet redan tillgängligt (Säljer/Byter) innan det här klicket?
-  // Notis till de som söker det skickas bara när det BLIR tillgängligt.
-  let wasAvailable = false;
-  if (status === "have") {
-    let pq = supabaseAdmin
-      .from("member_cards")
-      .select("sellable, tradeable")
-      .eq("member_id", member.id)
-      .eq("card_id", cardId)
-      .eq("variant", variant)
-      .eq("status", "have");
-    pq = normalizedParallelTierId
-      ? pq.eq("parallel_tier_id", normalizedParallelTierId)
-      : pq.is("parallel_tier_id", null);
-    const { data: prev } = await pq.maybeSingle();
-    wasAvailable = !!(prev && (prev.sellable || prev.tradeable));
-  }
-  const becameAvailable =
-    status === "have" && (row.sellable || row.tradeable) && !wasAvailable;
-  const notify = () =>
-    becameAvailable
-      ? notifyWanters({
-          ownerId: member.id,
-          cardId,
-          variant,
-          parallelTierId: normalizedParallelTierId,
-        })
-      : Promise.resolve();
-
-  // Postgres treats NULL as distinct from NULL in a unique constraint, so
-  // upsert's onConflict can't catch "same card+status, both with no
-  // parallel" — it would just insert a second row. When there's no
-  // specific parallel, look for an existing row by hand first and update
-  // it instead of inserting a duplicate. When a parallel IS specified,
-  // the unique constraint (member_cards_parallel.sql) makes a plain
-  // upsert safe and simple.
-  if (normalizedParallelTierId === null) {
-    const { data: existing } = await supabaseAdmin
-      .from("member_cards")
-      .select("id")
-      .eq("member_id", member.id)
-      .eq("card_id", cardId)
-      .eq("variant", variant)
-      .eq("status", status)
-      .is("parallel_tier_id", null)
-      .maybeSingle();
-
-    const { error } = existing
-      ? await supabaseAdmin.from("member_cards").update(row).eq("id", existing.id)
-      : await supabaseAdmin.from("member_cards").insert(row);
-
-    if (error) {
-      return NextResponse.json({ error: "Kunde inte spara." }, { status: 500 });
-    }
-    await notify();
-    if (status === "have") await evaluateMasterSets(member.id, [cardId]);
-    return NextResponse.json({ ok: true });
-  }
-
-  const { error } = await supabaseAdmin
-    .from("member_cards")
-    .upsert(row, { onConflict: "member_id,card_id,variant,status,parallel_tier_id" });
+  const { error } = existing
+    ? await supabaseAdmin.from("member_cards").update(row).eq("id", existing.id)
+    : await supabaseAdmin.from("member_cards").insert(row);
 
   if (error) {
     return NextResponse.json({ error: "Kunde inte spara." }, { status: 500 });
   }
-  await notify();
-  if (status === "have") await evaluateMasterSets(member.id, [cardId]);
   return NextResponse.json({ ok: true });
 }
 
@@ -239,6 +197,5 @@ export async function DELETE(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: "Kunde inte ta bort." }, { status: 500 });
   }
-  if (status === "have") await evaluateMasterSets(member.id, [cardId]);
   return NextResponse.json({ ok: true });
 }

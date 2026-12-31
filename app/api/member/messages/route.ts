@@ -4,6 +4,7 @@ import { getCurrentMember } from "@/lib/currentMember";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { Variant } from "@/lib/types";
 import { memberLabel } from "@/lib/memberLabel";
+import { hasDuplicates } from "@/lib/duplicates";
 
 export const dynamic = "force-dynamic";
 
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
   async function hasRow(memberId: string, status: "want" | "have", requireSellOrTrade: boolean) {
     let q = supabaseAdmin
       .from("member_cards")
-      .select("id")
+      .select("id, quantity, keep_quantity")
       .eq("member_id", memberId)
       .eq("card_id", cardId)
       .eq("variant", variant)
@@ -151,7 +152,9 @@ export async function POST(req: NextRequest) {
     if (requireSellOrTrade) q = q.or("sellable.eq.true,tradeable.eq.true");
     q = parallelTierId ? q.eq("parallel_tier_id", parallelTierId) : q.is("parallel_tier_id", null);
     const { data } = await q.maybeSingle();
-    return !!data;
+    if (!data) return false;
+    // Den som erbjuder kortet måste ha en dubblett (fler än hen behåller).
+    return requireSellOrTrade ? hasDuplicates(data as any) : true;
   }
 
   const [iWant, theyHave, iHave, theyWant] = await Promise.all([

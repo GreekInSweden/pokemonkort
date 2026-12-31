@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentMember } from "@/lib/currentMember";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { duplicateCount, hasDuplicates } from "@/lib/duplicates";
+import DuplicateManager, { DuplicateRow } from "@/components/DuplicateManager";
+
+export const dynamic = "force-dynamic";
+
+export default async function DuplicatesPage() {
+  const member = await getCurrentMember();
+  if (!member) {
+    redirect("/konto/logga-in?next=/konto/dubbletter");
+  }
+
+  // member_cards läses bara med service-role (medlemmar är inte Supabase
+  // Auth-användare) -- samma mönster som /konto/portfolj.
+  const { data } = await supabaseAdmin
+    .from("member_cards")
+    .select(
+      "id, variant, quantity, keep_quantity, sellable, tradeable, cards(number, name, image_url, sets(name)), parallel_tiers(name)"
+    )
+    .eq("member_id", member.id)
+    .eq("status", "have")
+    .limit(5000);
+
+  const rows: DuplicateRow[] = ((data as any[]) ?? [])
+    .filter((r) => hasDuplicates(r) && r.cards)
+    .map((r) => ({
+      id: r.id,
+      setName: r.cards?.sets?.name ?? "",
+      number: r.cards?.number ?? 0,
+      name: r.cards?.name ?? "Okänt kort",
+      imageUrl: r.cards?.image_url ?? null,
+      variant: r.variant,
+      parallelName: r.parallel_tiers?.name ?? null,
+      duplicates: duplicateCount(r.quantity ?? 1, r.keep_quantity ?? 1),
+      sellable: !!r.sellable,
+      tradeable: !!r.tradeable,
+    }))
+    .sort((a, b) => a.setName.localeCompare(b.setName, "sv") || a.number - b.number);
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-14">
+      <h1 className="font-display text-3xl font-bold text-paper mb-1">Mina dubbletter</h1>
+      <p className="text-mute mb-8 max-w-prose text-sm">
+        Kort du har fler av än du vill behålla. Det är bara de här som kan
+        säljas eller bytas och som andra medlemmar kan matcha mot. Ändra
+        Antal och Behåller i{" "}
+        <Link href="/konto/portfolj" className="text-gold hover:underline">
+          Min portfölj
+        </Link>
+        .
+      </p>
+
+      <DuplicateManager initialRows={rows} />
+    </div>
+  );
+}

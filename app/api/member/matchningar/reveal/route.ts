@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getCurrentMember } from "@/lib/currentMember";
 import { Variant } from "@/lib/types";
 import { memberLabel } from "@/lib/memberLabel";
+import { hasDuplicates } from "@/lib/duplicates";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
   let havesQuery = supabaseAdmin
     .from("member_cards")
     .select(
-      "member_id, quantity, sellable, tradeable, members(member_number, username, contact_messenger, contact_whatsapp, contact_other)"
+      "member_id, quantity, keep_quantity, sellable, tradeable, members(member_number, username, contact_messenger, contact_whatsapp, contact_other)"
     )
     .eq("card_id", cardId)
     .eq("variant", variant)
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
   // eller medlemsnumret (samma sekretesslinje som memberLabel() redan
   // driver på headern/auktionerna).
   const contacts = (haves ?? [])
-    .filter((h: any) => h.members)
+    .filter((h: any) => h.members && hasDuplicates(h))
     .map((h: any) => ({
       memberId: h.member_id,
       label: memberLabel(h.members.member_number, h.members.username),
