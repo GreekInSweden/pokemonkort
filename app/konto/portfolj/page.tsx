@@ -1,9 +1,10 @@
+import { getSwedishPrices } from "@/lib/swedishPrices";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
-import { fetchAllRows } from "@/lib/fetchAllRows";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Variant, Rarity, ParallelTier } from "@/lib/types";
+import { MASTER_HOLD_MS, getMasterSetCount } from "@/lib/masterSets";
 import PortfolioChecklist from "@/components/PortfolioChecklist";
 import SetPicker from "@/components/SetPicker";
 import {
@@ -41,7 +42,7 @@ interface CardRow {
 export default async function PortfolioPage({
   searchParams,
 }: {
-  searchParams: { set?: string };
+  searchParams: { set?: string; q?: string };
 }) {
   const member = await getCurrentMember();
   if (!member) {
@@ -83,6 +84,7 @@ export default async function PortfolioPage({
     parallel_tier_id: string | null;
   }[] = [];
   let parallelTiers: ParallelTier[] = [];
+  let swedishPrices: Record<string, import("@/lib/swedishPrices").SwedishPrice> = {};
 
   if (selectedSet) {
     const { data: cardsData } = await supabase
@@ -91,6 +93,7 @@ export default async function PortfolioPage({
       .eq("set_id", selectedSet.id)
       .order("number");
     cards = (cardsData as unknown as CardRow[]) ?? [];
+    swedishPrices = await getSwedishPrices({ setId: selectedSet.id });
 
     // Bara satt för Topps-set som faktiskt har definierade parallels (se
     // supabase/parallel_tiers.sql) — tom lista annars, då visar
@@ -106,23 +109,48 @@ export default async function PortfolioPage({
     // member isn't a Supabase Auth user — so this has to go through the
     // service-role client, same as the /api/member/* routes, not the
     // anon-cookie client used for the public sets/cards above.
-    //
-    // Bara det valda setets rader hämtas, sida för sida: databasen ger högst
-    // 1000 rader per fråga, och en medlem kan ha flera tusen kort totalt.
-    // Utan det här kunde ett helt set se tomt ut fast korten finns sparade.
-    const { data: entriesData } = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
-        .from("member_cards")
-        .select(
-          "id, card_id, variant, status, quantity, keep_quantity, sellable, tradeable, parallel_tier_id, cards!inner(set_id)"
-        )
-        .eq("member_id", member.id)
-        .eq("cards.set_id", selectedSet.id)
-        .order("id")
-        .range(from, to)
-    );
-    ownEntries = entriesData;
+    // Hämtar bara det valda setets rader. Tidigare hämtades ALLA medlemmens
+    // rader, och Supabase levererar högst 1000 åt gången -- med många
+    // ikryssade kort i flera set försvann nya markeringar efter omladdning.
+    const { data: entriesData } = await supabaseAdmin
+      .from("member_cards")
+      .select("card_id, variant, status, quantity, keep_quantity, sellable, tradeable, parallel_tier_id, cards!inner(set_id)")
+      .eq("member_id", member.id)
+      .eq("cards.set_id", selectedSet.id)
+      .limit(5000);
+    ownEntries = (entriesData as any[]) ?? [];
   }
+
+  // Master Set-status för det valda setet (väggen: lib/masterSets.ts).
+  let masterNote: { text: string; done: boolean } | null = null;
+  if (selectedSet) {
+    const { data: claims } = await supabaseAdmin
+      .from("master_set_claims")
+      .select("level, complete_since")
+      .eq("member_id", member.id)
+      .eq("set_id", selectedSet.id);
+    const rows = (claims as any[]) ?? [];
+    if (rows.length > 0) {
+      const since = Math.min(...rows.map((r) => new Date(r.complete_since).getTime()));
+      const left = Math.ceil((since + MASTER_HOLD_MS - Date.now()) / 60000);
+      const grand = rows.some((r) => r.level === "grand");
+      const label = grand ? "Grand Master Set" : "Master Set";
+      if (left > 0) {
+        masterNote = {
+          done: false,
+          text: `Du har alla kort i ${selectedSet.name}! Om cirka ${left} min hamnar du på Master Set-väggen (som ${label}), så länge setet förblir komplett.`,
+        };
+      } else if (!member.username) {
+        masterNote = {
+          done: false,
+          text: `Du har ${label} i ${selectedSet.name}, men du syns inte på väggen förrän du har ett användarnamn.`,
+        };
+      } else {
+        masterNote = { done: true, text: `🏆 Du står på Master Set-väggen för ${selectedSet.name} (${label}).` };
+      }
+    }
+  }
+  const masterCount = await getMasterSetCount();
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-14">
@@ -141,6 +169,22 @@ export default async function PortfolioPage({
         </a>
         .
       </p>
+
+      <p className="text-xs text-mute mb-4">
+        🏆 {masterCount} {masterCount === 1 ? "Master Set" : "Master Sets"} registrerade –{" "}
+        <a href="/master-sets" className="text-gold hover:underline">
+          se väggen
+        </a>
+      </p>
+      {masterNote && (
+        <div
+          className={`mb-4 rounded border px-4 py-3 text-sm ${
+            masterNote.done ? "border-gold bg-gold/10 text-gold" : "border-line text-paper"
+          }`}
+        >
+          {masterNote.text}
+        </div>
+      )}
 
       {limited && (
         <p className="text-xs text-mute font-mono mb-3">
@@ -182,6 +226,8 @@ export default async function PortfolioPage({
           cards={cards}
           initialEntries={ownEntries}
           parallelTiers={parallelTiers}
+          swedishPrices={swedishPrices}
+          initialQuery={searchParams.q}
         />
       )}
     </div>

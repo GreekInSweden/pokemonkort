@@ -6,6 +6,9 @@ import { rarityAccent, rarityLabel } from "@/lib/rarity";
 import { variantLabel } from "@/lib/variant";
 import CardZoomImage from "@/components/CardZoomImage";
 import { duplicateCount, MAX_QUANTITY } from "@/lib/duplicates";
+import { cardmarketLink } from "@/lib/cardmarket";
+import { hasGradedPrice, pricechartingLink } from "@/lib/pricecharting";
+import { swedishPriceText, type SwedishPrice } from "@/lib/swedishPricesFormat";
 
 interface VariantRow {
   id: string;
@@ -36,6 +39,17 @@ function intentKey(cardId: string, variant: Variant, parallelTierId: string): In
   return `${cardId}:${variant}:${parallelTierId}`;
 }
 
+// Tryck visas alltid i samma ordning, oavsett i vilken ordning de skapades
+// i databasen: Vanligt, Holo, Reverse Holo.
+const VARIANT_ORDER: string[] = ["normal", "holo", "reverse_holo"];
+function sortVariants<T extends { variant: string }>(list: T[]): T[] {
+  const rank = (v: string) => {
+    const i = VARIANT_ORDER.indexOf(v);
+    return i === -1 ? VARIANT_ORDER.length : i;
+  };
+  return [...list].sort((x, y) => rank(x.variant) - rank(y.variant));
+}
+
 interface Intent {
   sellable: boolean;
   tradeable: boolean;
@@ -52,6 +66,8 @@ export default function PortfolioChecklist({
   cards,
   initialEntries,
   parallelTiers = [],
+  swedishPrices = {},
+  initialQuery,
 }: {
   setName: string;
   cards: CardRow[];
@@ -69,6 +85,9 @@ export default function PortfolioChecklist({
   // supabase/parallel_tiers.sql) — tom lista för Pokémon och alla andra
   // set, då visas ingen parallel-väljare alls.
   parallelTiers?: ParallelTier[];
+  // Vad kortet kostar/senast såldes för hos oss (lib/swedishPrices.ts).
+  swedishPrices?: Record<string, SwedishPrice>;
+  initialQuery?: string;
 }) {
   const [entries, setEntries] = useState<Set<EntryKey>>(
     () =>
@@ -93,7 +112,8 @@ export default function PortfolioChecklist({
       )
   );
   const [pending, setPending] = useState<Set<EntryKey>>(new Set());
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
+  const [view, setView] = useState<"all" | "missing" | "owned">("all");
   const [error, setError] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   // Vilken parallel som just nu är vald per kort+variant, innan man
@@ -122,16 +142,6 @@ export default function PortfolioChecklist({
     return map;
   });
 
-  const filteredCards = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return cards;
-    return cards.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        String(c.number).padStart(3, "0").includes(q)
-    );
-  }, [cards, query]);
-
   // Räkna bara poster på kort+variant som faktiskt finns kvar i listan.
   // Gamla rader på borttagna varianter (t.ex. Vanligt/Reverse Holo på
   // 30th Celebration) ligger kvar i member_cards tills de städas, men
@@ -141,6 +151,51 @@ export default function PortfolioChecklist({
     for (const c of cards) for (const v of c.card_variants) s.add(`${c.id}:${v.variant}:`);
     return s;
   }, [cards]);
+  // Master Set: ett kort räknas som klart ("Har") först när ALLA dess tryck
+  // (Vanligt / Holo / Reverse Holo ...) är ikryssade. Har man bara ett av
+  // flera tryck är kortet fortfarande "Saknas" (delvis) tills resten finns.
+  // Bara kort+varianter som finns kvar räknas -- se validPrefixes ovan.
+  const { ownedCardIds, partialCardIds, haveVariantCount, totalVariantCount } = useMemo(() => {
+    const haveVariants = new Set<string>(); // "kortId:variant"
+    for (const k of Array.from(entries)) {
+      if (!k.endsWith(":have")) continue;
+      const parts = k.split(":");
+      if (validPrefixes.has(`${parts[0]}:${parts[1]}:`)) haveVariants.add(`${parts[0]}:${parts[1]}`);
+    }
+    const complete = new Set<string>();
+    const partial = new Set<string>();
+    let total = 0;
+    let have = 0;
+    for (const c of cards) {
+      const n = c.card_variants.length;
+      if (n === 0) continue;
+      const h = c.card_variants.filter((v) => haveVariants.has(`${c.id}:${v.variant}`)).length;
+      total += n;
+      have += h;
+      if (h === n) complete.add(c.id);
+      else if (h > 0) partial.add(c.id);
+    }
+    return {
+      ownedCardIds: complete,
+      partialCardIds: partial,
+      haveVariantCount: have,
+      totalVariantCount: total,
+    };
+  }, [entries, cards, validPrefixes]);
+
+  const filteredCards = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return cards.filter((c) => {
+      if (view === "missing" && ownedCardIds.has(c.id)) return false;
+      if (view === "owned" && !ownedCardIds.has(c.id)) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        String(c.number).padStart(3, "0").includes(q)
+      );
+    });
+  }, [cards, query, view, ownedCardIds]);
+
   const countStatus = (status: Status) =>
     Array.from(entries).filter((k) => {
       if (!k.endsWith(`:${status}`)) return false;
@@ -366,6 +421,64 @@ export default function PortfolioChecklist({
         </p>
       </div>
 
+      <div className="mb-4">
+        <div className="flex items-baseline justify-between text-xs mb-1">
+          <span className="text-paper">
+            {ownedCardIds.size} av {cards.length} kort kompletta
+            {partialCardIds.size > 0 && (
+              <span className="text-mute"> · {partialCardIds.size} delvis</span>
+            )}
+            {totalVariantCount !== cards.length && (
+              <span className="text-mute">
+                {" "}· {haveVariantCount} av {totalVariantCount} tryck
+              </span>
+            )}
+          </span>
+          <span className="text-gold font-mono">
+            {totalVariantCount > 0
+              ? Math.floor((haveVariantCount / totalVariantCount) * 100)
+              : 0}
+            %
+          </span>
+        </div>
+        <div
+          className="h-2 rounded-full bg-line overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={totalVariantCount}
+          aria-valuenow={haveVariantCount}
+          aria-label="Andel kort du har i setet"
+        >
+          <div
+            className="h-full bg-gold transition-all"
+            style={{
+              width: `${totalVariantCount > 0 ? (haveVariantCount / totalVariantCount) * 100 : 0}%`,
+            }}
+          />
+        </div>
+        <div className="flex gap-2 mt-3 text-xs">
+          {(
+            [
+              ["all", `Alla (${cards.length})`],
+              ["missing", `Saknas (${cards.length - ownedCardIds.size})`],
+              ["owned", `Har alla tryck (${ownedCardIds.size})`],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={`focus-ring rounded-sm border px-3 py-1 ${
+                view === v
+                  ? "border-gold text-gold bg-gold/10"
+                  : "border-line text-mute hover:text-paper"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <p className="text-xs text-mute mb-3">
         Har du fler än du vill behålla? Höj Antal. Det som överstiger
         Behåller är dubbletter, och bara dem kan du sälja eller byta.
@@ -425,8 +538,51 @@ export default function PortfolioChecklist({
               <div className="font-display text-sm font-medium text-paper truncate">
                 {card.name}
               </div>
+              <a
+                href={cardmarketLink(setName, card, cards).url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-xs text-gold hover:underline mt-0.5"
+              >
+                Se pris på Cardmarket ↗
+              </a>
+              {cardmarketLink(setName, card, cards).listUrl && (
+                <a
+                  href={cardmarketLink(setName, card, cards).listUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block text-xs text-mute hover:text-gold hover:underline mt-0.5 ml-3"
+                >
+                  Alla utgåvor ↗
+                </a>
+              )}
+              {card.card_variants.some((v) => v.variant === "reverse_holo") && (
+                <a
+                  href={cardmarketLink(setName, card, cards, { reverseHolo: true }).url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block text-xs text-gold hover:underline mt-0.5 ml-3"
+                >
+                  Reverse Holo-pris ↗
+                </a>
+              )}
+              {hasGradedPrice(card.rarity, setName) && (
+                <a
+                  href={pricechartingLink(setName, card).url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block text-xs text-gold hover:underline mt-0.5 ml-3"
+                >
+                  Värde graderat (PSA/BGS) ↗ <span className="text-mute">(klicka + för alla graderingar)</span>
+                </a>
+              )}
+              {swedishPriceText(swedishPrices[card.id]) && (
+                <div className="text-xs text-mute mt-0.5">
+                  🇸🇪 {swedishPriceText(swedishPrices[card.id])}
+                </div>
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
-                {card.card_variants.map((v) => {
+                {sortVariants(card.card_variants).map((v) => {
                   const pk = `${card.id}:${v.variant}`;
                   const parallelTierId = selectedParallel.get(pk) ?? "";
                   const hasIt = entries.has(key(card.id, v.variant, parallelTierId, "have"));
