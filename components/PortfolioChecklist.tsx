@@ -341,15 +341,34 @@ export default function PortfolioChecklist({
     }
   }
 
-  async function toggleIntent(
+  // Antal dubbletter för en utgåva. Har man dubbletter erbjuds de automatiskt
+  // för både byte och försäljning; vill man inte sälja anger man inga.
+  // Man behåller alltid ett exemplar (äldre rader som redan var markerade
+  // Sälja/Byta behåller 0, så deras enda exemplar fortsätter vara utbjudet).
+  async function setDuplicates(
     cardId: string,
     variant: Variant,
     parallelTierId: string,
-    field: "sellable" | "tradeable"
+    wanted: number
   ) {
     const ik = intentKey(cardId, variant, parallelTierId);
     const current = intents.get(ik) ?? { ...NEW_HAVE };
-    const next = { ...current, [field]: !current[field] };
+    const dupes = Math.min(MAX_QUANTITY - 1, Math.max(0, wanted));
+    const keep = dupes === 0 ? 1 : Math.min(1, current.keep);
+    const next: Intent = {
+      sellable: dupes > 0,
+      tradeable: dupes > 0,
+      quantity: dupes === 0 ? 1 : Math.max(1, keep + dupes),
+      keep,
+    };
+    if (
+      next.quantity === current.quantity &&
+      next.keep === current.keep &&
+      next.sellable === current.sellable &&
+      next.tradeable === current.tradeable
+    ) {
+      return;
+    }
     setError(null);
     setIntents((m) => new Map(m).set(ik, next));
     try {
@@ -361,52 +380,16 @@ export default function PortfolioChecklist({
           variant,
           status: "have",
           parallelTierId: parallelTierId || null,
+          quantity: next.quantity,
+          keepQuantity: next.keep,
           sellable: next.sellable,
           tradeable: next.tradeable,
         }),
       });
       if (!res.ok) throw new Error();
     } catch {
-      // Servern misslyckades -- backa den optimistiska ändringen så
-      // knappen inte visar ett läge som aldrig sparades.
       setIntents((m) => new Map(m).set(ik, current));
-      setError("Kunde inte spara ändringen -- försök igen.");
-    }
-  }
-
-  // Ändrar antal / behåller. Antal hålls 1..99 och behåller 0..antal -- samma
-  // regler som servern (lib/duplicates.ts). Sänks antalet under "behåller"
-  // följer "behåller" med ner.
-  async function setCounts(
-    cardId: string,
-    variant: Variant,
-    parallelTierId: string,
-    change: { quantity?: number; keep?: number }
-  ) {
-    const ik = intentKey(cardId, variant, parallelTierId);
-    const current = intents.get(ik) ?? { ...NEW_HAVE };
-    const quantity = Math.min(MAX_QUANTITY, Math.max(1, change.quantity ?? current.quantity));
-    const keep = Math.min(quantity, Math.max(0, change.keep ?? current.keep));
-    if (quantity === current.quantity && keep === current.keep) return;
-    setError(null);
-    setIntents((m) => new Map(m).set(ik, { ...current, quantity, keep }));
-    try {
-      const res = await fetch("/api/member/portfolio", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cardId,
-          variant,
-          status: "have",
-          parallelTierId: parallelTierId || null,
-          quantity,
-          keepQuantity: keep,
-        }),
-      });
-      if (!res.ok) throw new Error();
-    } catch {
-      setIntents((m) => new Map(m).set(ik, current));
-      setError("Kunde inte spara antalet -- försök igen.");
+      setError("Kunde inte spara dubbletterna -- försök igen.");
     }
   }
 
@@ -480,9 +463,9 @@ export default function PortfolioChecklist({
       </div>
 
       <p className="text-xs text-mute mb-3">
-        Har du fler än du vill behålla? Höj Antal. Det som överstiger
-        Behåller är dubbletter, och bara dem kan du sälja eller byta.
-        Alla dina dubbletter hittar du under{" "}
+        Har du fler exemplar av ett kort? Ange dem som dubbletter under
+        kortet, så erbjuds de automatiskt för byte och försäljning. Vill du
+        inte sälja något anger du inga dubbletter. Se alla på{" "}
         <a href="/konto/dubbletter" className="text-gold hover:underline">
           Mina dubbletter
         </a>
@@ -588,10 +571,8 @@ export default function PortfolioChecklist({
                   const hasIt = entries.has(key(card.id, v.variant, parallelTierId, "have"));
                   const intent = intents.get(intentKey(card.id, v.variant, parallelTierId));
                   return (
-                    <div
-                      key={v.id}
-                      className="flex items-center gap-1 border border-line rounded-sm px-2 py-1 flex-wrap"
-                    >
+                    <div key={v.id} className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1 border border-line rounded-sm px-2 py-1 flex-wrap">
                       <span className="text-xs text-mute mr-1">
                         {variantLabel[v.variant]}
                       </span>
@@ -624,67 +605,6 @@ export default function PortfolioChecklist({
                       >
                         Har
                       </button>
-                      {hasIt && (() => {
-                        const it = intent ?? NEW_HAVE;
-                        const dupes = duplicateCount(it.quantity, it.keep);
-                        const noDupeHint =
-                          "Du har inga dubbletter -- höj Antal eller sänk Behåller först";
-                        return (
-                          <>
-                            <Stepper
-                              label="Antal"
-                              value={it.quantity}
-                              min={1}
-                              max={MAX_QUANTITY}
-                              onChange={(n) =>
-                                setCounts(card.id, v.variant, parallelTierId, { quantity: n })
-                              }
-                            />
-                            <Stepper
-                              label="Behåller"
-                              value={it.keep}
-                              min={0}
-                              max={it.quantity}
-                              onChange={(n) =>
-                                setCounts(card.id, v.variant, parallelTierId, { keep: n })
-                              }
-                            />
-                            <span
-                              className={`text-xs font-mono ${dupes > 0 ? "text-gold" : "text-mute"}`}
-                            >
-                              {dupes} {dupes === 1 ? "dubblett" : "dubbletter"}
-                            </span>
-                            <button
-                              onClick={() =>
-                                toggleIntent(card.id, v.variant, parallelTierId, "sellable")
-                              }
-                              disabled={dupes === 0}
-                              className={`focus-ring text-xs rounded-sm px-2 py-0.5 disabled:opacity-40 disabled:cursor-not-allowed ${
-                                it.sellable && dupes > 0
-                                  ? "bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/50"
-                                  : "border border-line text-mute hover:border-emerald-500/50"
-                              }`}
-                              title={dupes === 0 ? noDupeHint : "Öppen för att sälja dina dubbletter"}
-                            >
-                              Sälja
-                            </button>
-                            <button
-                              onClick={() =>
-                                toggleIntent(card.id, v.variant, parallelTierId, "tradeable")
-                              }
-                              disabled={dupes === 0}
-                              className={`focus-ring text-xs rounded-sm px-2 py-0.5 disabled:opacity-40 disabled:cursor-not-allowed ${
-                                it.tradeable && dupes > 0
-                                  ? "bg-sky-500/20 text-sky-400 font-semibold border border-sky-500/50"
-                                  : "border border-line text-mute hover:border-sky-500/50"
-                              }`}
-                              title={dupes === 0 ? noDupeHint : "Öppen för att byta bort dina dubbletter"}
-                            >
-                              Byta
-                            </button>
-                          </>
-                        );
-                      })()}
                       <button
                         onClick={() => toggle(card.id, v.variant, parallelTierId, "want")}
                         disabled={
@@ -704,6 +624,24 @@ export default function PortfolioChecklist({
                       >
                         ★ Vill ha
                       </button>
+                    </div>
+                    {hasIt && (
+                      <div className="flex items-center gap-2 border border-line rounded-sm px-2 py-1 text-xs text-mute">
+                        <span>Dubbletter</span>
+                        <Stepper
+                          label=""
+                          value={duplicateCount(intent?.quantity ?? 1, intent?.keep ?? 1)}
+                          min={0}
+                          max={MAX_QUANTITY - 1}
+                          onChange={(n) =>
+                            setDuplicates(card.id, v.variant, parallelTierId, n)
+                          }
+                        />
+                        {duplicateCount(intent?.quantity ?? 1, intent?.keep ?? 1) > 0 && (
+                          <span className="text-gold">byte/sälj</span>
+                        )}
+                      </div>
+                    )}
                     </div>
                   );
                 })}
@@ -736,7 +674,7 @@ function Stepper({
         type="button"
         onClick={() => onChange(value - 1)}
         disabled={value <= min}
-        aria-label={`Minska ${label.toLowerCase()}`}
+        aria-label={`Minska ${(label || "antal").toLowerCase()}`}
         className="focus-ring w-5 h-5 leading-none rounded-sm border border-line hover:border-gold disabled:opacity-30"
       >
         −
@@ -746,7 +684,7 @@ function Stepper({
         type="button"
         onClick={() => onChange(value + 1)}
         disabled={value >= max}
-        aria-label={`Öka ${label.toLowerCase()}`}
+        aria-label={`Öka ${(label || "antal").toLowerCase()}`}
         className="focus-ring w-5 h-5 leading-none rounded-sm border border-line hover:border-gold disabled:opacity-30"
       >
         +
