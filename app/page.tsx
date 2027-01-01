@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
-import { LAGER_ENABLED } from "@/lib/siteConfig";
+import { LAGER_ENABLED, SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { isShopEnabled } from "@/lib/shopStatus";
 import { getMasterSetCount } from "@/lib/masterSets";
 
@@ -48,7 +48,11 @@ function Hero({ shop }: { shop: boolean }) {
           Din portfölj, dina byten, dina fynd.
         </h1>
         <p className="text-mute text-lg mb-8 max-w-prose">
-          {LAGER_ENABLED
+          {!SPORTKORT_ENABLED
+            ? shop
+              ? "Kortmarknad är stället för Pokémonkort — handla boosters och boxar i butiken, buda på de sällsynta korten, och bygg din egen portfölj för att hitta andra medlemmar som säljer eller byter precis det du letar efter."
+              : "Kortmarknad är stället för Pokémonkort — buda på de sällsynta korten, och bygg din egen portfölj för att hitta andra medlemmar som säljer eller byter precis det du letar efter."
+            : LAGER_ENABLED
             ? "Kortmarknad är stället för lösa Pokémon- och sportkort — köp styckvis ur vårt lager, buda på de sällsynta korten, och bygg din egen portfölj för att hitta andra medlemmar som säljer eller byter precis det du letar efter."
             : shop
             ? "Kortmarknad är stället för Pokémon- och sportkort — handla boosters och boxar i butiken, buda på de sällsynta korten, och bygg din egen portfölj för att hitta andra medlemmar som säljer eller byter precis det du letar efter."
@@ -139,6 +143,7 @@ function CardFanIllustration() {
       aria-hidden="true"
     >
       {/* Sportkort, bakre */}
+      {SPORTKORT_ENABLED && (
       <g transform="translate(150 155) rotate(-13)">
         <rect x="-80" y="-115" width="150" height="210" rx="14" fill="#1E2028" stroke="#33363F" />
         <rect x="-80" y="-115" width="150" height="46" rx="14" fill="#22C55E" fillOpacity="0.18" />
@@ -156,6 +161,7 @@ function CardFanIllustration() {
           9
         </text>
       </g>
+      )}
 
       {/* Pokémon-inspirerat kort, främre */}
       <g transform="translate(205 150) rotate(11)">

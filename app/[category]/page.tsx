@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -15,11 +16,13 @@ interface SetSummary {
 }
 
 async function getSetsForCategory(categorySlug: string): Promise<SetSummary[] | null> {
-  const { data: sets, error } = await supabase
+  let setsQuery = supabase
     .from("sets")
     .select("id, slug, name, category_name")
     .eq("category_slug", categorySlug)
     .eq("is_visible", true);
+  if (!SPORTKORT_ENABLED) setsQuery = setsQuery.eq("product_line", "pokemon");
+  const { data: sets, error } = await setsQuery;
 
   if (error || !sets || sets.length === 0) return null;
 

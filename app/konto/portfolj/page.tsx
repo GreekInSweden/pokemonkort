@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { getSwedishPrices } from "@/lib/swedishPrices";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
@@ -55,9 +56,11 @@ export default async function PortfolioPage({
   // card catalog is imported with is_visible = false (it's not for sale,
   // just reference data), but members still need to be able to log cards
   // from any of it in their portfolio/wishlist.
-  const { data: setsData } = await supabase
+  let setsQuery = supabase
     .from("sets")
-    .select("id, slug, name, category_name, product_line")
+    .select("id, slug, name, category_name, product_line");
+  if (!SPORTKORT_ENABLED) setsQuery = setsQuery.eq("product_line", "pokemon");
+  const { data: setsData } = await setsQuery
     .order("category_name")
     .order("name");
   const sets = (setsData as SetOption[]) ?? [];

@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -68,7 +69,9 @@ export async function GET() {
   // blandad — annars dränks det ena i det andra beroende på vilken
   // hobby som råkar ha flest aktiva medlemmar just nu. 100 vardera.
   const pokemon = results.filter((r) => r.productLine === "pokemon").slice(0, 100);
-  const sportkort = results.filter((r) => r.productLine === "sportkort").slice(0, 100);
+  const sportkort = SPORTKORT_ENABLED
+    ? results.filter((r) => r.productLine === "sportkort").slice(0, 100)
+    : [];
 
-  return NextResponse.json({ pokemon, sportkort });
+  return NextResponse.json({ pokemon, sportkort, sportkortEnabled: SPORTKORT_ENABLED });
 }

@@ -3,19 +3,20 @@ import { notFound, redirect } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { CardRow } from "@/lib/types";
 import CardGrid from "@/components/CardGrid";
-import { LAGER_ENABLED } from "@/lib/siteConfig";
+import { LAGER_ENABLED, SPORTKORT_ENABLED } from "@/lib/siteConfig";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 async function getSetWithCards(categorySlug: string, setSlug: string) {
-  const { data: set, error: setError } = await supabase
+  let setQuery = supabase
     .from("sets")
     .select("id, slug, name, category_name, category_slug")
     .eq("category_slug", categorySlug)
     .eq("slug", setSlug)
-    .eq("is_visible", true)
-    .single();
+    .eq("is_visible", true);
+  if (!SPORTKORT_ENABLED) setQuery = setQuery.eq("product_line", "pokemon");
+  const { data: set, error: setError } = await setQuery.single();
 
   if (setError || !set) return null;
 

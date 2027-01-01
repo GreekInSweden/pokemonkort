@@ -134,6 +134,7 @@ function WantedColumn({
 export default function MestEftertraktadePage() {
   const [pokemon, setPokemon] = useState<WantedCard[] | null>(null);
   const [sportkort, setSportkort] = useState<WantedCard[] | null>(null);
+  const [sportkortEnabled, setSportkortEnabled] = useState(false);
 
   useEffect(() => {
     fetch("/api/mest-eftertraktade")
@@ -141,6 +142,7 @@ export default function MestEftertraktadePage() {
       .then((data) => {
         setPokemon(data.pokemon ?? []);
         setSportkort(data.sportkort ?? []);
+        setSportkortEnabled(!!data.sportkortEnabled);
       });
   }, []);
 
@@ -160,14 +162,18 @@ export default function MestEftertraktadePage() {
       {loading ? (
         <p className="text-mute">Laddar…</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div
+          className={`grid grid-cols-1 gap-8 ${sportkortEnabled ? "md:grid-cols-2" : "max-w-2xl"}`}
+        >
           <WantedColumn title="Pokémon" accentClass="text-gold" cards={pokemon!} />
-          <WantedColumn
-            title="Sportkort"
-            accentClass="text-sport-pitch"
-            cards={sportkort!}
-            showAutographFilter
-          />
+          {sportkortEnabled && (
+            <WantedColumn
+              title="Sportkort"
+              accentClass="text-sport-pitch"
+              cards={sportkort!}
+              showAutographFilter
+            />
+          )}
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/currentMember";
@@ -21,7 +22,7 @@ export default async function DuplicatesPage() {
     supabaseAdmin
       .from("member_cards")
       .select(
-        "id, variant, quantity, keep_quantity, sellable, tradeable, cards(number, name, image_url, sets(name, slug)), parallel_tiers(name)"
+        "id, variant, quantity, keep_quantity, sellable, tradeable, cards(number, name, image_url, sets(name, slug, product_line)), parallel_tiers(name)"
       )
       .eq("member_id", member.id)
       .eq("status", "have")
@@ -30,7 +31,12 @@ export default async function DuplicatesPage() {
   );
 
   const rows: DuplicateRow[] = data
-    .filter((r) => hasDuplicates(r) && r.cards)
+    .filter(
+      (r) =>
+        hasDuplicates(r) &&
+        r.cards &&
+        (SPORTKORT_ENABLED || r.cards?.sets?.product_line !== "sportkort")
+    )
     .map((r) => ({
       id: r.id,
       setName: r.cards?.sets?.name ?? "",

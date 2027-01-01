@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getCurrentMember } from "@/lib/currentMember";
@@ -28,7 +29,7 @@ export async function GET() {
     supabaseAdmin
       .from("member_cards")
       .select(
-        "id, card_id, variant, parallel_tier_id, cards(number, name, set_id, image_url, rarity, sets(name)), parallel_tiers(name)"
+        "id, card_id, variant, parallel_tier_id, cards(number, name, set_id, image_url, rarity, sets(name, product_line)), parallel_tiers(name)"
       )
       .eq("member_id", member.id)
       .eq("status", "want")
@@ -62,6 +63,7 @@ export async function GET() {
 
   const matches = [];
   for (const w of wants as any[]) {
+    if (!SPORTKORT_ENABLED && w.cards?.sets?.product_line === "sportkort") continue;
     // Only count "have" rows the other member actually opted in to
     // selling or trading — someone just cataloguing their own collection
     // shouldn't show up as a match. A want for a specific Topps-parallel

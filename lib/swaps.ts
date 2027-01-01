@@ -1,3 +1,4 @@
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { createHmac } from "crypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Variant } from "@/lib/types";
@@ -48,7 +49,21 @@ export async function computeGroups(memberId: string): Promise<SwapGroup[]> {
     .from("member_cards")
     .select("card_id, variant, status, sellable, tradeable, parallel_tier_id")
     .eq("member_id", memberId);
-  const rows = (mine as any[]) ?? [];
+  let rows = (mine as any[]) ?? [];
+  if (!SPORTKORT_ENABLED) {
+    // Sportkort är dolda: lämna dem utanför byteslistorna.
+    const sportIds = new Set<string>();
+    const ids = Array.from(new Set(rows.map((r) => r.card_id as string)));
+    for (const part of chunk(ids, 100)) {
+      const { data } = await supabaseAdmin
+        .from("cards")
+        .select("id, sets!inner(product_line)")
+        .in("id", part)
+        .eq("sets.product_line", "sportkort");
+      for (const c of (data as any[]) ?? []) sportIds.add(c.id as string);
+    }
+    rows = rows.filter((r) => !sportIds.has(r.card_id as string));
+  }
   const wants = rows.filter((r) => r.status === "want");
   const tradeHaves = rows.filter((r) => r.status === "have" && r.tradeable);
   if (wants.length === 0) return [];

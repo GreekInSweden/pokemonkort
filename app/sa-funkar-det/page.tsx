@@ -1,5 +1,6 @@
 "use client";
 
+import { SPORTKORT_ENABLED } from "@/lib/siteConfig";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Member } from "@/lib/types";
@@ -58,8 +59,9 @@ export default function SaFungarDetPage() {
         Så funkar det
       </h1>
       <p className="text-mute mb-12 max-w-prose">
-        Kortmarknad är en mötesplats för dig som samlar på Pokémon- och
-        sportkort -- så här går det till, steg för steg.
+        {SPORTKORT_ENABLED
+          ? "Kortmarknad är en mötesplats för dig som samlar på Pokémon- och sportkort -- så här går det till, steg för steg."
+          : "Kortmarknad är en mötesplats för dig som samlar på Pokémonkort -- så här går det till, steg för steg."}
       </p>
 
       <div className="space-y-6">
