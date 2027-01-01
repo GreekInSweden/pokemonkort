@@ -1,5 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import { Variant } from "@/lib/types";
 import { variantLabel } from "@/lib/variant";
+import { buildDuplicatesText } from "@/lib/duplicatesText";
 
 export interface DuplicateRow {
   id: string;
@@ -20,6 +24,28 @@ export interface DuplicateRow {
 // automatiskt för byte och försäljning.
 export default function DuplicateManager({ initialRows }: { initialRows: DuplicateRow[] }) {
   const total = initialRows.reduce((sum, r) => sum + r.duplicates, 0);
+  const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
+
+  async function copyText() {
+    const text = buildDuplicatesText(
+      initialRows.map((r) => ({
+        setName: r.setName,
+        number: r.number,
+        name: r.name,
+        variantLabel: variantLabel[r.variant],
+        parallelName: r.parallelName,
+        duplicates: r.duplicates,
+      })),
+      window.location.origin
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("ok");
+    } catch {
+      setCopied("fail");
+    }
+    setTimeout(() => setCopied(null), 3000);
+  }
 
   if (initialRows.length === 0) {
     return (
@@ -36,9 +62,21 @@ export default function DuplicateManager({ initialRows }: { initialRows: Duplica
 
   return (
     <div>
-      <p className="text-xs text-mute font-mono mb-4">
-        {total} dubbletter på {initialRows.length} kort
-      </p>
+      <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+        <p className="text-xs text-mute font-mono">
+          {total} dubbletter på {initialRows.length} kort
+        </p>
+        <button
+          onClick={copyText}
+          className="focus-ring text-xs rounded-sm border border-gold text-gold px-3 py-1.5 hover:bg-gold/10"
+        >
+          {copied === "ok"
+            ? "Kopierad! Klistra in på Facebook"
+            : copied === "fail"
+              ? "Kunde inte kopiera"
+              : "Kopiera som text"}
+        </button>
+      </div>
 
       <div className="space-y-2">
         {initialRows.map((r) => (
