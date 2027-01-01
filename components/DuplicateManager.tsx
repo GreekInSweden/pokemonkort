@@ -23,12 +23,31 @@ export interface DuplicateRow {
 // kortet i Min portfölj -- där anger man dubbletter och de erbjuds då
 // automatiskt för byte och försäljning.
 export default function DuplicateManager({ initialRows }: { initialRows: DuplicateRow[] }) {
-  const total = initialRows.reduce((sum, r) => sum + r.duplicates, 0);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
+  // Valda set (tomt = alla). Styr både listan och den kopierade texten.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const setCounts = new Map<string, number>();
+  for (const r of initialRows) {
+    setCounts.set(r.setName, (setCounts.get(r.setName) ?? 0) + r.duplicates);
+  }
+  const setNames = Array.from(setCounts.keys()).sort((a, b) => a.localeCompare(b, "sv"));
+  const rows =
+    selected.size === 0 ? initialRows : initialRows.filter((r) => selected.has(r.setName));
+  const total = rows.reduce((sum, r) => sum + r.duplicates, 0);
+
+  function toggleSet(name: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
 
   async function copyText() {
     const text = buildDuplicatesText(
-      initialRows.map((r) => ({
+      rows.map((r) => ({
         setName: r.setName,
         number: r.number,
         name: r.name,
@@ -64,7 +83,7 @@ export default function DuplicateManager({ initialRows }: { initialRows: Duplica
     <div>
       <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
         <p className="text-xs text-mute font-mono">
-          {total} dubbletter på {initialRows.length} kort
+          {total} dubbletter på {rows.length} kort
         </p>
         <button
           onClick={copyText}
@@ -74,12 +93,46 @@ export default function DuplicateManager({ initialRows }: { initialRows: Duplica
             ? "Kopierad! Klistra in på Facebook"
             : copied === "fail"
               ? "Kunde inte kopiera"
-              : "Kopiera som text"}
+              : selected.size === 0
+                ? "Kopiera som text"
+                : `Kopiera ${selected.size} ${selected.size === 1 ? "set" : "set"} som text`}
         </button>
       </div>
 
+      {setNames.length > 1 && (
+        <div className="mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-xs text-mute">Välj set att kopiera/visa:</span>
+            {selected.size > 0 && (
+              <button
+                onClick={() => setSelected(new Set())}
+                className="focus-ring text-xs text-gold hover:underline"
+              >
+                Visa alla
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {setNames.map((name) => (
+              <button
+                key={name}
+                onClick={() => toggleSet(name)}
+                aria-pressed={selected.has(name)}
+                className={`focus-ring text-xs rounded-sm px-2.5 py-1 border ${
+                  selected.has(name)
+                    ? "bg-gold text-ink font-semibold border-gold"
+                    : "border-line text-mute hover:border-gold"
+                }`}
+              >
+                {name} ({setCounts.get(name)})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="space-y-2">
-        {initialRows.map((r) => (
+        {rows.map((r) => (
           <div
             key={r.id}
             className="border border-line rounded-sm bg-panel p-3 flex items-center gap-3"
