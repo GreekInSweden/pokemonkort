@@ -136,15 +136,75 @@ export const CARDMARKET_SETS: Record<string, CardmarketSet> = {
   // Expedition: V räknas efter kortnummer (Alakazam 1 = V1, 33 = V2)
   "expedition base set": { slug: "Expedition-Base-Set", code: "EX", versioned: true, pad: 0, withList: true },
   "30th celebration": { slug: "30th-Celebration", code: "30C", versioned: true, vIfRarityDiffers: true },
+  // Promo-set med vanliga kortnummer. V-siffran räknas som i Mega-eran (verifierat
+  // på enstaka kort: Mew-V1-MEP105, Mega-Venusaur-ex-V1-MEP013, Pikachu-V3-SVP190).
+  // Verifierat mot riktiga Cardmarket-adresser (2027-01): Nidoqueen-DLR057,
+  // Charizard-V-CPA79, Reshiram-GX-V1-DRM11 / V2-DRM65 / V3-DRM71, Zinnia-V1-DRM64,
+  // Mewtwo-V-V1-PGO030 / V2-PGO072, Mewtwo-VSTAR-V1-PGO031 / V2-PGO079 / V3-PGO086,
+  // Shining-Rayquaza-SLG56, Eldegoss-SHF15.
+  "delta reign": { slug: "Delta-Reign", code: "DLR", versioned: false },
+  "champion's path": { slug: "Champions-Path", code: "CPA", versioned: false, pad: 0 },
+  "dragon majesty": { slug: "Dragon-Majesty", code: "DRM", versioned: true, rankV: true, pad: 0, withList: true },
+  "pokémon go": { slug: "Pokemon-GO", code: "PGO", versioned: true, rankV: true },
+  "shining legends": { slug: "Shining-Legends", code: "SLG", versioned: false, pad: 0, withList: true },
+  "shining fates": { slug: "Shining-Fates", code: "SHF", versioned: false, pad: 0, withList: true },
+  "detective pikachu": { slug: "Detective-Pikachu", code: "DET", versioned: false, pad: 0 }, // ej verifierad (kod DET enligt setsidan)
+  "mep black star promos": { slug: "MEP-Black-Star-Promos", code: "MEP", versioned: true, rankV: true },
+  "scarlet & violet black star promos": { slug: "SV-Black-Star-Promos", code: "SVP", versioned: true, rankV: true },
+};
+
+// Promo-serier där våra kort har internt nummer (>= 500000) och originalnumret
+// (BW01, SM03, SWSH001 ...) läses ur bildens filnamn. Cardmarkets kod är
+// <code><nummer med pad siffror> (verifierat mot riktiga adresser, t.ex.
+// Oshawott-V1-BWBW03, Popplio-SMSM24, Grookey-V1-SWSH1, Lugia-HGSSHGSS02).
+// Cardmarket är inte helt konsekvent: kort med flera versioner (starters m.fl.)
+// har undantag nedan. Hittar du ett som ger felsida, lägg det i PROMO_EXCEPTIONS.
+const PROMO_SERIES: Record<string, { slug: string; code: string; pad: number }> = {
+  "bw black star promos": { slug: "BW-Black-Star-Promos", code: "BWBW", pad: 2 },
+  "sm black star promos": { slug: "SM-Black-Star-Promos", code: "SMSM", pad: 2 },
+  "xy black star promos": { slug: "XY-Black-Star-Promos", code: "XYPRXY", pad: 2 },
+  "swsh black star promos": { slug: "SWSH-Black-Star-Promos", code: "SWSH", pad: 0 },
+  "hgss black star promos": { slug: "HGSS-Black-Star-Promos", code: "HGSSHGSS", pad: 2 },
+  // Galarian Gallery ligger i Crown Zenith: Mewtwo-VSTAR-CRZGG44, Mew-CRZGG10,
+  // Miltank-CRZGG24, Grant-CRZGG62.
+  "crown zenith galarian gallery": { slug: "Crown-Zenith", code: "CRZGG", pad: 2 },
+};
+// "set:originalnummer" -> v = versionstext, code = hela koden (ersätter code+nummer),
+// search = ingen säker direktlänk (Cardmarket saknar kod på V2), sök i stället.
+const PROMO_EXCEPTIONS: Record<string, { v?: string; code?: string; search?: true }> = {
+  "bw black star promos:1": { v: "V1" }, // Snivy
+  "bw black star promos:2": { v: "V1" }, // Tepig
+  "bw black star promos:3": { v: "V1" }, // Oshawott
+  "sm black star promos:1": { search: true }, // Rowlet-V2 (ingen kod)
+  "sm black star promos:2": { search: true }, // Litten-V2 (ingen kod)
+  "sm black star promos:3": { v: "V1" }, // Popplio
+  "sm black star promos:153": { code: "SM153" }, // Rowlet
+  "xy black star promos:1": { v: "V1" }, // Chespin
+  "xy black star promos:2": { v: "V1", code: "XYPR02" }, // Fennekin
+  "xy black star promos:3": { search: true }, // Froakie-V2 (ingen kod)
+  "swsh black star promos:1": { v: "V1" }, // Grookey
+  "swsh black star promos:2": { v: "V1" }, // Scorbunny
+  "swsh black star promos:3": { search: true }, // Sobble-V2 (ingen kod)
+  "swsh black star promos:39": { v: "V1", code: "SWSH039" }, // Pikachu
+  "hgss black star promos:3": { code: "HGSS03" }, // Pikachu
+  "crown zenith galarian gallery:22": { v: "V2" }, // Ditto-V2-CRZGG22
 };
 
 // Set vars Cardmarket-slug inte är samma som vårt setnamn.
 const SET_SLUG_OVERRIDES: Record<string, string> = {
   base: "Base-Set",
-  // Promo-setet heter SVP Black Star Promos på Cardmarket (ej verifierat än).
-  "scarlet & violet black star promos": "SVP-Black-Star-Promos",
+  // Promo-setet heter SV Black Star Promos på Cardmarket (verifierat: SV-Black-Star-Promos/Pikachu-V3-SVP190).
+  "scarlet & violet black star promos": "SV-Black-Star-Promos",
   // Classic Collection ligger under huvudsetet på Cardmarket, med kod efter
   // ursprungssetet (t.ex. Charizard-30CBS-4 = Base Set) -- därför sökning.
+  // Shiny Vault och Galleries ligger under huvudsetet på Cardmarket.
+  "shining fates shiny vault": "Shining-Fates",
+  "hidden fates shiny vault": "Hidden-Fates",
+  "crown zenith galarian gallery": "Crown-Zenith",
+  "astral radiance trainer gallery": "Astral-Radiance",
+  "brilliant stars trainer gallery": "Brilliant-Stars",
+  "lost origin trainer gallery": "Lost-Origin",
+  "silver tempest trainer gallery": "Silver-Tempest",
   "30th celebration: classic collection": "30th-Celebration",
   "celebrations: classic collection": "Celebrations",
 };
@@ -164,6 +224,21 @@ const LEGACY_SETS: Record<string, { slug: string; code: string; noV?: boolean; e
   // Pikachu-WP1, Pikachu-WP27, Surfing-Pikachu-WP28, s-Pikachu-WP24).
   "wizards black star promos": { slug: "Wizards-Black-Star-Promos", code: "WP", noV: true },
   "team rocket": { slug: "Team-Rocket", code: "TR", noV: true },
+  // Nintendo Black Star Promos: kod NP, ingen nollfyllnad (verifierat: Mew-NP40).
+  "nintendo black star promos": { slug: "Nintendo-Black-Star-Promos", code: "NP", noV: true },
+  // Verifierat: Brock-GH15, Brocks-Rhyhorn-GH22, Blaines-Charizard-GC2, Blaine-GC17,
+  // Mew-SI1, Primeape-SI18, Nidoqueen-LC32 (LC3 = V1), Salamence-V1-DRV8,
+  // Umbreon-POP517 (Gold Star ingår inte i adressen), Pikachu-POP216 / POP413 / POP512.
+  "gym heroes": { slug: "Gym-Heroes", code: "GH", noV: true },
+  "gym challenge": { slug: "Gym-Challenge", code: "GC", noV: true },
+  "legendary collection": { slug: "Legendary-Collection", code: "LC", noV: true },
+  "southern islands": { slug: "Southern-Islands", code: "SI", noV: true },
+  "dragon vault": { slug: "Dragon-Vault", code: "DRV" },
+  "pop series 1": { slug: "POP-Series-1", code: "POP1", noV: true },
+  "pop series 2": { slug: "POP-Series-2", code: "POP2", noV: true },
+  "pop series 3": { slug: "POP-Series-3", code: "POP3", noV: true },
+  "pop series 4": { slug: "POP-Series-4", code: "POP4", noV: true },
+  "pop series 5": { slug: "POP-Series-5", code: "POP5", noV: true },
   "neo genesis": { slug: "Neo-Genesis", code: "NG", noV: true },
   "neo destiny": { slug: "Neo-Destiny", code: "NDE", noV: true },
   "neo discovery": { slug: "Neo-Discovery", code: "NDI", noV: true },
@@ -208,6 +283,7 @@ const V_OVERRIDES: Record<string, string> = {
   "dark explorers:1": "V1", // Bulbasaur
   "plasma blast:105": "V2", // Rare Candy
   "aquapolis:150": "V3", // Nidoking
+  "legendary collection:3": "V1", // Charizard (LC S1 = V2-LC3)
   "team rocket:1": "V1", // Dark Alakazam
   "sandstorm:1": "V1", // Armaldo (prerelease-promo finns)
   "dragon:100": "V1", // Charizard
@@ -266,7 +342,11 @@ function vOverride(setName: string, number: number): string | undefined {
 
 const SPECIAL_CODES: Record<string, string> = { stormfront: "STF" };
 
-const SEARCH_ONLY = new Set<string>(["aquapolis:95", "sun & moon:172"]);
+const SEARCH_ONLY = new Set<string>([
+  "aquapolis:95",
+  "sun & moon:172",
+  "nintendo black star promos:12", // Pikachu: Cardmarket har flera varianter (Pikachu-V2 m.fl.)
+]);
 
 const BASE = "https://www.cardmarket.com/en/Pokemon/Products";
 const FILTERS = "language=1&minCondition=2"; // engelska, minst Near Mint
@@ -423,6 +503,21 @@ function cardmarketLinkBase(
   // -> sök på namnet inom setet i stället.
   if (card.number >= 500000) {
     const k = setName.trim().toLowerCase();
+    const ps = PROMO_SERIES[k];
+    const origText = originalNumberText(card);
+    if (ps && origText) {
+      const n = parseInt(origText.replace(/\D/g, ""), 10);
+      const listUrl = `${BASE}/Singles/${ps.slug}?searchString=${encodeURIComponent(origName)}&${FILTERS}`;
+      const ex = PROMO_EXCEPTIONS[`${k}:${n}`];
+      if (!Number.isFinite(n) || ex?.search) return { url: listUrl, exact: false };
+      const code = ex?.code ?? `${ps.code}${String(n).padStart(ps.pad, "0")}`;
+      const v = ex?.v ? `${ex.v}-` : "";
+      return {
+        url: `${BASE}/Singles/${ps.slug}/${cardmarketNameSlug(card.name)}-${v}${code}?${FILTERS}`,
+        exact: true,
+        listUrl,
+      };
+    }
     const slug =
       CARDMARKET_SETS[k]?.slug ??
       LEGACY_SETS[k]?.slug ??
