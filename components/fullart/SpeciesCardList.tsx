@@ -21,6 +21,8 @@ export default function SpeciesCardList({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Kort vars bild visas förstorad.
+  const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
 
   const grouped = useMemo(() => {
     const g = new Map<CategoryGroup, PokedexCard[]>();
@@ -57,9 +59,19 @@ export default function SpeciesCardList({
           <div className="font-display text-paper">{pickedCard.cardName}</div>
           <div className="text-sm text-mute">{pickedCard.setName} · {pickedCard.cardNumber} · {pickedCard.category}</div>
           {pick?.note && <p className="text-sm text-paper mt-2">”{pick.note}”</p>}
-          {pick?.ownedImageUrl && (
+          {(pick?.ownedImageUrl || pickedCard.imageUrl) && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={pick.ownedImageUrl} alt={pickedCard.cardName} className="mt-3 max-h-80 rounded-sm border border-line" />
+            <img
+              src={(pick?.ownedImageUrl || pickedCard.imageUrl) as string}
+              alt={pickedCard.cardName}
+              className="mt-3 max-h-80 rounded-sm border border-line cursor-zoom-in"
+              onClick={() =>
+                setZoom({
+                  url: (pick?.ownedImageUrl || pickedCard.imageUrl) as string,
+                  title: pickedCard.cardName,
+                })
+              }
+            />
           )}
           {isOwner && <OwnerControls dexNo={dexNo} pick={pick} />}
         </section>
@@ -87,6 +99,21 @@ export default function SpeciesCardList({
           const isPicked = c.id === pick?.cardId;
           return (
             <div key={c.id} className={`border ${isPicked ? "border-gold" : "border-line"} rounded-sm bg-panel p-3 flex items-center gap-3`}>
+              {c.imageUrl ? (
+                <button
+                  type="button"
+                  onClick={() => setZoom({ url: c.imageUrl as string, title: `${c.cardName} · ${c.setName} ${c.cardNumber}` })}
+                  className="focus-ring shrink-0 cursor-zoom-in"
+                  aria-label={`Visa ${c.cardName} större`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={c.imageUrl} alt={c.cardName} loading="lazy" className="w-16 aspect-[3/4] object-cover rounded-sm border border-line" />
+                </button>
+              ) : (
+                <div className="w-16 aspect-[3/4] rounded-sm bg-ink border border-line shrink-0 flex items-center justify-center text-[10px] text-mute text-center px-1">
+                  Bild saknas
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="font-display text-sm text-paper truncate">{c.cardName}</div>
                 <div className="text-xs text-mute">
@@ -108,6 +135,18 @@ export default function SpeciesCardList({
         })}
       </div>
       {error && <p className="text-sm text-red-400 mt-3">{error}</p>}
+      {zoom && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoom(null)}
+          role="dialog"
+          aria-label={zoom.title}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={zoom.url} alt={zoom.title} className="max-h-[85vh] max-w-full rounded-md" />
+          <div className="text-sm text-paper mt-3">{zoom.title} · klicka för att stänga</div>
+        </div>
+      )}
       {isOwner && <OwnerControls dexNo={dexNo} pick={null} addCardOnly />}
     </div>
   );

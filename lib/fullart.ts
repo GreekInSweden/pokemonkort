@@ -19,6 +19,7 @@ export interface PokedexCard {
   priceSek: number | null;
   source: "import" | "manual";
   physicalKey: string;
+  imageUrl: string | null;
 }
 
 export interface PokedexPick {
@@ -127,7 +128,7 @@ export async function getSpeciesDetail(
 
   const { data: cardRows } = await supabaseAdmin
     .from("fullart_cards")
-    .select("id, dex_no, card_name, set_name, card_number, category, year, price_sek, source, physical_key")
+    .select("id, dex_no, card_name, set_name, card_number, category, year, price_sek, source, physical_key, image_url")
     .eq("dex_no", dexNo)
     .order("price_sek", { ascending: true, nullsFirst: false });
 
@@ -151,6 +152,7 @@ export async function getSpeciesDetail(
       priceSek: c.price_sek,
       source: c.source,
       physicalKey: c.physical_key,
+      imageUrl: c.image_url ?? null,
     })),
     pick: pickRow
       ? {
