@@ -68,8 +68,10 @@ export default function PortfolioChecklist({
   parallelTiers = [],
   swedishPrices = {},
   initialQuery,
+  setSlug,
 }: {
   setName: string;
+  setSlug?: string;
   cards: CardRow[];
   initialEntries: {
     card_id: string;
@@ -465,12 +467,23 @@ export default function PortfolioChecklist({
       <p className="text-xs text-mute mb-3">
         Har du fler exemplar av ett kort? Ange dem som dubbletter under
         kortet, så erbjuds de automatiskt för byte och försäljning. Vill du
-        inte sälja något anger du inga dubbletter. Se alla på{" "}
-        <a href="/konto/dubbletter" className="text-gold hover:underline">
+        inte sälja något anger du inga dubbletter.
+      </p>
+
+      <div className="flex flex-wrap gap-2 mb-3">
+        <a
+          href="/konto/dubbletter"
+          className="focus-ring text-xs rounded-sm border border-line px-3 py-1.5 text-paper hover:border-gold"
+        >
           Mina dubbletter
         </a>
-        .
-      </p>
+        <a
+          href={setSlug ? `/konto/saknas?set=${setSlug}` : "/konto/saknas"}
+          className="focus-ring text-xs rounded-sm border border-line px-3 py-1.5 text-paper hover:border-gold"
+        >
+          Mina saknade kort
+        </a>
+      </div>
 
       {error && <p className="text-xs text-red-400 mb-3">{error}</p>}
 

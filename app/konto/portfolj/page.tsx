@@ -226,6 +226,7 @@ export default async function PortfolioPage({
       ) : (
         <PortfolioChecklist
           setName={selectedSet.name}
+          setSlug={selectedSet.slug}
           cards={cards}
           initialEntries={ownEntries}
           parallelTiers={parallelTiers}
