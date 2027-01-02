@@ -42,6 +42,12 @@ export default async function KontoPage() {
           Mina dubbletter
         </Link>
         <Link
+          href="/konto/saknas"
+          className="focus-ring text-sm rounded-sm border border-line px-4 py-2 text-paper hover:border-gold"
+        >
+          Mina saknade kort
+        </Link>
+        <Link
           href="/konto/matchningar"
           className="focus-ring text-sm rounded-sm border border-line px-4 py-2 text-paper hover:border-gold"
         >
