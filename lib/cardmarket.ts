@@ -154,6 +154,9 @@ const LEGACY_SETS: Record<string, { slug: string; code: string; noV?: boolean; e
   // Base Set 2: en utgåva per kort, kod B2 utan nollfyllnad (verifierat:
   // Alakazam-B21, Mr-Mime-B227, Farfetchd-B240, Water-Energy-B2130).
   "base set 2": { slug: "Base-Set-2", code: "B2", noV: true },
+  // Wizards Black Star Promos: kod WP, inget nollfyllt nummer (verifierat:
+  // Pikachu-WP1, Pikachu-WP27, Surfing-Pikachu-WP28, s-Pikachu-WP24).
+  "wizards black star promos": { slug: "Wizards-Black-Star-Promos", code: "WP", noV: true },
   "team rocket": { slug: "Team-Rocket", code: "TR", noV: true },
   "neo genesis": { slug: "Neo-Genesis", code: "NG", noV: true },
   "neo destiny": { slug: "Neo-Destiny", code: "NDE", noV: true },
