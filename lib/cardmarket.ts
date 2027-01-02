@@ -29,6 +29,12 @@ export interface CardmarketSet {
   sameRarity?: boolean; // Black & White-eran: V bara bland kort med samma raritet
   rankIfRarityDiffers?: boolean; // Sun & Moon-eran: V efter nummer när samma namn finns i olika raritet (GX, trainers, energier med full art/secret)
   rankV?: boolean; // V efter kortnummer bland kort med samma namn (bara verifierat i Mega-eran)
+  // V efter kortnummer bland kort med samma namn, men bara när ett av dem är en
+  // full art-version (ultra_rare) av samma kort. Secret-versioner (Rocky Helmet
+  // 133 = Rocky-Helmet-BCR133, ingen V) räknas inte.
+  // Två OLIKA kort med samma namn (Psyduck 32/33) har ingen V. Verifierat i
+  // Boundaries Crossed: Skyla 134/149, Keldeo-EX 49 = V1 / 142 = V2.
+  rankIfFullArt?: boolean;
   withList?: boolean; // visa även "Alla utgåvor"-länk (äldre set)
   pad?: number; // antal siffror i kortnumret (standard 3; 0 = ingen nollfyllnad)
 }
@@ -93,7 +99,7 @@ export const CARDMARKET_SETS: Record<string, CardmarketSet> = {
   "next destinies": { slug: "Next-Destinies", code: "NXD", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
   "dark explorers": { slug: "Dark-Explorers", code: "DEX", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
   "dragons exalted": { slug: "Dragons-Exalted", code: "DRX", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
-  "boundaries crossed": { slug: "Boundaries-Crossed", code: "BCR", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
+  "boundaries crossed": { slug: "Boundaries-Crossed", code: "BCR", versioned: true, pad: 0, rankIfFullArt: true, withList: true },
   "plasma storm": { slug: "Plasma-Storm", code: "PLS", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
   "plasma freeze": { slug: "Plasma-Freeze", code: "PLF", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
   "plasma blast": { slug: "Plasma-Blast", code: "PLB", versioned: true, pad: 0, sameRarity: true, withList: true }, // ej verifierad
@@ -511,6 +517,12 @@ function cardmarketLinkBase(
       }
     } else if (vOverride(setName, card.number)) {
       version = `${vOverride(setName, card.number)}-`;
+    } else if (
+      set.rankIfFullArt &&
+      sameName.length > 1 &&
+      sameNameCards.some((c) => c.rarity === "ultra_rare")
+    ) {
+      version = `V${sameName.indexOf(card.number) + 1}-`;
     } else if (set.rankIfRarityDiffers && rarityDiffers) {
       version = `V${sameName.indexOf(card.number) + 1}-`;
     } else if (sameName.length > 1 && (set.rankV || /\bLEGEND\b/.test(card.name))) version = `V${sameName.indexOf(card.number) + 1}-`;
