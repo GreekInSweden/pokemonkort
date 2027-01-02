@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { variantLabel } from "@/lib/variant";
 import type { Variant } from "@/lib/types";
+import { buildBundleMessage, buildSwapMessage } from "@/lib/swapMessage";
 
 interface Item {
   cardId: string;
@@ -96,14 +97,9 @@ export default function SwapGroups() {
   }
 
   function prefill(g: Group) {
-    if (g.isSwap) {
-      return `Hej! Vi har en perfekt matchning i Kortmarknad: jag är intresserad av ${g.youGet
-        .map((i) => i.cardName)
-        .join(", ")} och du söker ${g.youGive.map((i) => i.cardName).join(", ")} som jag har. Vill du byta?`;
-    }
-    return `Hej! Jag ser att du har ${g.youGet
-      .map((i) => i.cardName)
-      .join(", ")} i Kortmarknad – jag söker flera av dem. Kan vi göra en affär på alla?`;
+    return g.isSwap
+      ? buildSwapMessage(g.youGet, g.youGive)
+      : buildBundleMessage(g.youGet);
   }
 
   async function send(g: Group, c: Contact) {
@@ -195,7 +191,7 @@ export default function SwapGroups() {
                   <textarea
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    rows={3}
+                    rows={12}
                     className="focus-ring text-xs bg-ink border border-line rounded-sm px-2 py-1.5 text-paper"
                   />
                   {err && <p className="text-xs text-red-400">{err}</p>}
