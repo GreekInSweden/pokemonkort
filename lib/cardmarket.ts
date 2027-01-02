@@ -151,6 +151,9 @@ const LEGACY_SETS: Record<string, { slug: string; code: string; noV?: boolean; e
   jungle: { slug: "Jungle", code: "JU" },
   fossil: { slug: "Fossil", code: "FO" },
   // Team Rocket har ingen V-siffra (en utgåva per kort): Dark-Charizard-TR4
+  // Base Set 2: en utgåva per kort, kod B2 utan nollfyllnad (verifierat:
+  // Alakazam-B21, Mr-Mime-B227, Farfetchd-B240, Water-Energy-B2130).
+  "base set 2": { slug: "Base-Set-2", code: "B2", noV: true },
   "team rocket": { slug: "Team-Rocket", code: "TR", noV: true },
   "neo genesis": { slug: "Neo-Genesis", code: "NG", noV: true },
   "neo destiny": { slug: "Neo-Destiny", code: "NDE", noV: true },
@@ -446,7 +449,10 @@ function cardmarketLinkBase(
       // trainers och vanliga kort saknar V (verifierat: Poke-Ball-JU64).
       const v = ov ? `-${ov}-` : legacy.noV || ((key === "jungle" || key === "fossil") && card.rarity !== "rare") ? "-" : "-V1-";
       return {
-        url: `${BASE}/Singles/${legacy.slug}/${cardmarketNameSlug(card.name)}${v}${co ?? `${legacy.code}${card.number}`}?${FILTERS}`,
+        url: `${BASE}/Singles/${legacy.slug}/${cardmarketNameSlug(
+          // Nidoran ♀/♂ heter Nidoran [F]/[M] på Cardmarket (Nidoran-F-B282).
+          key === "base set 2" ? card.name.replace(/\s*♀/, " F").replace(/\s*♂/, " M") : card.name
+        )}${v}${co ?? `${legacy.code}${card.number}`}?${FILTERS}`,
         exact: true,
         listUrl: `${BASE}/Singles/${legacy.slug}?searchString=${encodeURIComponent(card.name)}&${FILTERS}`,
       };
